@@ -1,20 +1,21 @@
 local mod = minetest.get_current_modname()
+local S = minetest.get_translator(mod)
 local tirs, vide, zooms, reculs, acc = {}, {}, {}, {}, 0
 local COOLDOWN, VITESSE = 0.02, 120
 local PALIERS = {{fov=30, txt="[ + ] x2", col=0x00FFFF}, {fov=20, txt="[ + ] x4", col=0x00FF66}, {fov=10, txt="[ + ] x8", col=0xFF3333}}
 
 -- 1. Pièces, Cristal & 4 Balles
 local items = {
-    viseur = {"Viseur", {{"","mcl_core:iron_ingot",""},{"mcl_core:glass","mcl_core:diamond","mcl_core:glass"},{"","mcl_core:iron_ingot",""}}, 1},
-    corps = {"Corps du fusil", {{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"},{"mcl_core:ironblock","mcl_core:diamond","mcl_core:ironblock"}}, 1},
-    bout = {"Canon renforcé", {{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"},{"","",""},{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"}}, 1},
-    poignee = {"Poignée", {{"","mcl_core:iron_ingot",""},{"","mcl_core:stick",""},{"mcl_core:stick","",""}}, 1},
-    gachette = {"Gâchette", {{"","mcl_core:iron_ingot",""},{"mcl_core:flint","mcl_core:gold_ingot",""}}, 1},
-    cristal = {"Cristal explosif", {{"mcl_bows:arrow","mcl_core:glass","mcl_bows:arrow"},{"mcl_core:diamondblock","mcl_nether:netheriteblock","mcl_core:diamondblock"},{"mcl_core:obsidian","mcl_core:glass","mcl_core:obsidian"}}, 4},
-    balle_item = {"Balle explosive", {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot",mod..":cristal","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
-    balle_feu = {"Balle incendiaire", {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_fire:flint_and_steel","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
-    balle_tp = {"Balle téléportation", {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_throwing:ender_pearl","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
-    balle_eclair = {"Balle éclair", {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_core:diamond","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:diamond","mcl_core:gold_ingot"}}, 4},
+    viseur = {S("Scope"), {{"","mcl_core:iron_ingot",""},{"mcl_core:glass","mcl_core:diamond","mcl_core:glass"},{"","mcl_core:iron_ingot",""}}, 1},
+    corps = {S("Rifle Receiver"), {{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"},{"mcl_core:ironblock","mcl_core:diamond","mcl_core:ironblock"}}, 1},
+    bout = {S("Reinforced Barrel"), {{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"},{"","",""},{"mcl_core:iron_ingot","mcl_core:iron_ingot","mcl_core:iron_ingot"}}, 1},
+    poignee = {S("Ergonomic Grip"), {{"","mcl_core:iron_ingot",""},{"","mcl_core:stick",""},{"mcl_core:stick","",""}}, 1},
+    gachette = {S("Trigger Mechanism"), {{"","mcl_core:iron_ingot",""},{"mcl_core:flint","mcl_core:gold_ingot",""}}, 1},
+    cristal = {S("Explosive Crystal"), {{"mcl_bows:arrow","mcl_core:glass","mcl_bows:arrow"},{"mcl_core:diamondblock","mcl_nether:netheriteblock","mcl_core:diamondblock"},{"mcl_core:obsidian","mcl_core:glass","mcl_core:obsidian"}}, 4},
+    balle_item = {S("Explosive Bullet"), {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot",mod..":cristal","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
+    balle_feu = {S("Incendiary Bullet"), {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_fire:flint_and_steel","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
+    balle_tp = {S("Teleportation Bullet"), {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_throwing:ender_pearl","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:iron_ingot","mcl_core:gold_ingot"}}, 4},
+    balle_eclair = {S("Lightning Bullet"), {{"","mcl_core:iron_ingot",""},{"mcl_core:iron_ingot","mcl_core:diamond","mcl_core:iron_ingot"},{"mcl_core:gold_ingot","mcl_core:diamond","mcl_core:gold_ingot"}}, 4},
 }
 for k, v in pairs(items) do
     minetest.register_craftitem(mod..":"..k, {description=v[1], inventory_image="sniper_explosif_"..k..".png", stack_max=64})
@@ -87,7 +88,7 @@ local function cycler_zoom(stack, user)
     else
         zooms[n] = {niv=niv, fov=p.fov,
             hud=user:hud_add({hud_elem_type="text", position={x=0.5,y=0.5}, text=p.txt, number=p.col, alignment={x=0,y=0}, scale={x=100,y=100}}),
-            tele=user:hud_add({hud_elem_type="text", position={x=0.5,y=0.54}, text="Distance : --- m", number=0xFFFFFF, alignment={x=0,y=0}, scale={x=100,y=100}})}
+            tele=user:hud_add({hud_elem_type="text", position={x=0.5,y=0.54}, text=S("Distance : --- m"), number=0xFFFFFF, alignment={x=0,y=0}, scale={x=100,y=100}})}
     end
     return stack
 end
@@ -139,11 +140,11 @@ minetest.register_globalstep(function(dt)
                 local pos, dir = p:get_pos(), p:get_look_dir()
                 pos.y = pos.y + (p:get_properties().eye_height or 1.625)
                 local s = vector.add(pos, vector.multiply(dir, 1.0))
-                local txt = "Distance : > 200 m"
+                local txt = S("Distance : > 200 m")
                 for pt in minetest.raycast(s, vector.add(s, vector.multiply(dir, 200)), true, false) do
                     if not (pt.type=="object" and pt.ref==p) then
                         local d = math.floor(vector.distance(pos, pt.intersection_point))
-                        txt = (pt.type=="object" and pt.ref) and string.format("%dm | %s (%d HP)", d, pt.ref:is_player() and pt.ref:get_player_name() or (pt.ref:get_luaentity() and pt.ref:get_luaentity().name:gsub("^.*:","") or "Cible"), pt.ref:get_hp() or 0) or string.format("Distance : %d m", d)
+                        txt = (pt.type=="object" and pt.ref) and S("@1m | @2 (@3 HP)", d, pt.ref:is_player() and pt.ref:get_player_name() or (pt.ref:get_luaentity() and pt.ref:get_luaentity().name:gsub("^.*:","") or S("Target")), pt.ref:get_hp() or 0) or S("Distance : @1 m", d)
                         break
                     end
                 end
@@ -158,7 +159,7 @@ minetest.register_on_leaveplayer(function(p) local n=p:get_player_name() tirs[n]
 
 -- 4. Arme & Assemblage
 minetest.register_tool(mod..":fusil_sniper", {
-    description = "Fusil Sniper Mitraillette Taktik (-2000 HP)\n(Clic gauche : Rafale | Clic droit : Zoom + Télémètre)",
+    description = S("Explosive Sniper Machine Gun (-2000 HP)").."\n"..S("(Left-Click: Rapid Fire | Right-Click: Zoom + Rangefinder)"),
     inventory_image = "sniper_explosif_fusil.png", wield_image = "sniper_explosif_fusil.png^[transformFX",
     wield_scale = {x=1.8, y=1.8, z=1.2}, range = 0,
     on_use = function(s, u) tirer(u) return s end, on_secondary_use = cycler_zoom, on_place = cycler_zoom,

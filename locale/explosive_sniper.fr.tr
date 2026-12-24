@@ -1,0 +1,18 @@
+# textdomain: explosive_sniper
+Scope=Viseur
+Rifle Receiver=Corps du fusil
+Reinforced Barrel=Canon renforcé
+Ergonomic Grip=Poignée
+Trigger Mechanism=Gâchette
+Explosive Crystal=Cristal explosif
+Explosive Bullet=Balle explosive
+Incendiary Bullet=Balle incendiaire
+Teleportation Bullet=Balle téléportation
+Lightning Bullet=Balle éclair
+Distance : --- m=Distance : --- m
+Distance : > 200 m=Distance : > 200 m
+Distance : @1 m=Distance : @1 m
+@1m | @2 (@3 HP)=@1m | @2 (@3 PV)
+Target=Cible
+Explosive Sniper Machine Gun (-2000 HP)=Fusil Sniper Mitraillette Explosif (-2000 PV)
+(Left-Click: Rapid Fire | Right-Click: Zoom + Rangefinder)=(Clic gauche : Rafale | Clic droit : Zoom + Télémètre)
