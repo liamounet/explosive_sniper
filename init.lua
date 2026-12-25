@@ -30,21 +30,45 @@ local BALLES = {
 }
 
 -- 2. Impact & Projectile
-local function impact(modes, pos, tireur) for mode in modes:gmatch("%S+") do
+local function impact(mode, pos, tireur)
+    if not pos then return end
     if mode == "feu" then
-        for dx=-2,2 do for dz=-2,2 do for dy=-1,2 do
-            local p = {x=math.floor(pos.x+dx+0.5), y=math.floor(pos.y+dy+0.5), z=math.floor(pos.z+dz+0.5)}
-            if minetest.get_node(p).name=="air" and minetest.get_node({x=p.x,y=p.y-1,z=p.z}).name~="air" then minetest.set_node(p, {name="mcl_fire:fire"}) end
-        end end end
-    elseif mode == "tp" and tireur and tireur:is_player() then
-        tireur:set_pos({x=pos.x, y=pos.y+0.5, z=pos.z})
+        for dx = -2, 2 do
+            for dz = -2, 2 do
+                for dy = -1, 1 do
+                    local np = {x = math.floor(pos.x + dx + 0.5), y = math.floor(pos.y + dy + 0.5), z = math.floor(pos.z + dz + 0.5)}
+                    if minetest.get_node(np).name == "air" and minetest.get_node({x=np.x, y=np.y-1, z=np.z}).name ~= "air" then
+                        minetest.set_node(np, {name = "mcl_fire:fire"})
+                    end
+                end
+            end
+        end
+    elseif mode == "tp" then
+        if tireur and tireur:is_player() then
+            tireur:set_pos({x = pos.x, y = pos.y + 0.5, z = pos.z})
+        end
     elseif mode == "eclair" then
-        if lightning and lightning.strike then lightning.strike(pos)
-        elseif mcl_explosions then mcl_explosions.explode(pos, 2, {drop_chance=0.5, fire=true, griefing=false}, tireur) end
+        if minetest.get_modpath("lightning") and lightning and lightning.strike then
+            pcall(lightning.strike, pos)
+        end
+        for y = 0, 18, 0.5 do
+            minetest.add_particle({
+                pos = {x = pos.x + (math.random()-0.5)*0.6, y = pos.y + y, z = pos.z + (math.random()-0.5)*0.6},
+                expirationtime = 0.35, size = 4.5, glow = 14,
+                texture = "sniper_explosif_cristal.png^[colorize:#00FFFF:255"
+            })
+        end
+        for _, obj in ipairs(minetest.get_objects_inside_radius(pos, 5)) do
+            if obj ~= tireur then
+                obj:punch(tireur or obj, 1.0, {full_punch_interval=1.0, damage_groups={fleshy=50}}, nil)
+            end
+        end
+        if minetest.get_node(pos).name == "air" then
+            minetest.set_node(pos, {name = "mcl_fire:fire"})
+        end
     else
-        if mcl_explosions then mcl_explosions.explode(pos, 4, {drop_chance=0.25, griefing=true}, tireur)
-        elseif tnt then tnt.boom(pos, {radius=4, damage_radius=8}) end
-    end end
+        mcl_explosions.explode(pos, 4, {drop_chance = 0.25}, tireur)
+    end
 end
 
 minetest.register_entity(mod..":balle", {
@@ -72,7 +96,13 @@ minetest.register_entity(mod..":balle", {
 -- 3. Zoom, Télémètre & Tir
 local function stop_zoom(p)
     local z = zooms[p:get_player_name()]
-    if z then p:set_fov(0, false, 0.05) p:hud_remove(z.hud) p:hud_remove(z.tele) zooms[p:get_player_name()] = nil end
+    if z then
+        p:set_fov(0, false, 0.05)
+        p:override_day_night_ratio(nil)
+        p:hud_remove(z.hud) p:hud_remove(z.tele)
+        if z.scope then p:hud_remove(z.scope) end
+        zooms[p:get_player_name()] = nil
+    end
 end
 
 local function cycler_zoom(stack, user)
@@ -82,9 +112,13 @@ local function cycler_zoom(stack, user)
     if niv > #PALIERS then stop_zoom(user) return stack end
     local p = PALIERS[niv]
     user:set_fov(p.fov, false, 0)
+    user:override_day_night_ratio(niv == 3 and 0.85 or nil)
     if zooms[n] then
         user:hud_change(zooms[n].hud, "text", p.txt) user:hud_change(zooms[n].hud, "number", p.col)
         zooms[n].niv, zooms[n].fov = niv, p.fov
+        if niv >= 2 and not zooms[n].scope then
+            zooms[n].scope = user:hud_add({hud_elem_type="image", position={x=0.5,y=0.5}, text="sniper_explosif_lunette.png", scale={x=-100,y=-100}, alignment={x=0,y=0}})
+        end
     else
         zooms[n] = {niv=niv, fov=p.fov,
             hud=user:hud_add({hud_elem_type="text", position={x=0.5,y=0.5}, text=p.txt, number=p.col, alignment={x=0,y=0}, scale={x=100,y=100}}),
@@ -165,3 +199,84 @@ minetest.register_tool(mod..":fusil_sniper", {
     on_use = function(s, u) tirer(u) return s end, on_secondary_use = cycler_zoom, on_place = cycler_zoom,
 })
 minetest.register_craft({output=mod..":fusil_sniper", recipe={{"",mod..":viseur",""},{"",mod..":corps",mod..":bout"},{mod..":poignee",mod..":gachette",""}}})
+
+-- ==========================================
+-- 5. GRENADES TACTIQUES (2s + REBONDS)
+-- ==========================================
+minetest.register_entity(mod..":grenade_ent", {
+    initial_properties = {
+        physical = true, collide_with_objects = false,
+        collisionbox = {-0.15, -0.15, -0.15, 0.15, 0.15, 0.15},
+        visual = "sprite", visual_size = {x = 0.45, y = 0.45},
+        textures = {"sniper_explosif_grenade_explosif.png"}, glow = 10,
+    },
+    vie = 0, mode = "explosif", col = "#FFCC00",
+    on_step = function(self, dt, moveresult)
+        self.vie = self.vie + dt
+        local pos = self.object:get_pos()
+        if not pos then return end
+
+        -- Rebond élastique sur les surfaces
+        if moveresult and moveresult.collides then
+            local v = self.object:get_velocity()
+            for _, info in ipairs(moveresult.collisions) do
+                if info.axis == "y" then v.y = -info.old_velocity.y * 0.45 v.x = v.x * 0.7 v.z = v.z * 0.7 end
+                if info.axis == "x" then v.x = -info.old_velocity.x * 0.55 end
+                if info.axis == "z" then v.z = -info.old_velocity.z * 0.55 end
+            end
+            self.object:set_velocity(v)
+        end
+
+        minetest.add_particle({
+            pos = {x = pos.x, y = pos.y + 0.2, z = pos.z}, expirationtime = 0.2, size = 1.2, glow = 12,
+            texture = "sniper_explosif_cristal.png^[colorize:"..self.col..":200"
+        })
+
+        if self.vie >= 2.0 then
+            impact(self.mode, pos, self.tireur)
+            self.object:remove()
+        end
+    end,
+})
+
+local GRENADES = {
+    {id="explosif", nom="Explosive Grenade", balle=mod..":balle_item", col="#FFCC00"},
+    {id="feu", nom="Incendiary Grenade", balle=mod..":balle_feu", col="#FF5500"},
+    {id="tp", nom="Teleportation Grenade", balle=mod..":balle_tp", col="#CC33FF"},
+    {id="eclair", nom="Lightning Grenade", balle=mod..":balle_eclair", col="#00FFFF"},
+}
+
+for _, g in ipairs(GRENADES) do
+    local item_name = mod..":grenade_"..g.id
+    minetest.register_craftitem(item_name, {
+        description = S(g.nom),
+        inventory_image = "sniper_explosif_grenade_"..g.id..".png",
+        stack_max = 64,
+        on_use = function(stack, user)
+            if not user or not user:is_player() then return stack end
+            local pos, dir = user:get_pos(), user:get_look_dir()
+            pos.y = pos.y + (user:get_properties().eye_height or 1.625)
+            local start = vector.add(pos, vector.multiply(dir, 0.8))
+            local obj = minetest.add_entity(start, mod..":grenade_ent")
+            if obj then
+                local e = obj:get_luaentity()
+                e.tireur, e.mode, e.col = user, g.id, g.col
+                obj:set_properties({textures = {"sniper_explosif_grenade_"..g.id..".png"}})
+                obj:set_velocity(vector.add(vector.multiply(dir, 18), {x=0, y=4, z=0}))
+                obj:set_acceleration({x=0, y=-15, z=0})
+            end
+            if not minetest.is_creative_enabled(user:get_player_name()) then
+                stack:take_item(1)
+            end
+            return stack
+        end,
+    })
+    minetest.register_craft({
+        output = item_name.." 4",
+        recipe = {
+            {"", "mcl_core:iron_ingot", ""},
+            {"mcl_core:iron_ingot", g.balle, "mcl_core:iron_ingot"},
+            {"", "mcl_mobitems:gunpowder", ""},
+        }
+    })
+end
